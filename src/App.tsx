@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Music, Sparkles, RefreshCw, Disc, Play, Volume2, Heart, Plus, Trash2, History, Youtube, ExternalLink } from 'lucide-react';
+import { Music, Sparkles, RefreshCw, Disc, Play, Volume2, Heart, Plus, Trash2, History, Youtube, ExternalLink, X } from 'lucide-react';
 import { getDiscoRecommendations, Recommendation, resolveSong, SongDetails } from './services/geminiService';
 import { cn } from './lib/utils';
 
@@ -42,7 +42,7 @@ const PALETTES = [
   }
 ];
 
-const MOODS = [
+const INITIAL_MOODS = [
   'Ready to Dance',
   'Chill & Funky',
   'Saturday Night Fever',
@@ -53,7 +53,13 @@ const MOODS = [
 
 export default function App() {
   const [palette, setPalette] = useState(PALETTES[0]);
-  const [mood, setMood] = useState(MOODS[0]);
+  const [moods, setMoods] = useState<string[]>(() => {
+    const saved = localStorage.getItem('disco_moods');
+    return saved ? JSON.parse(saved) : INITIAL_MOODS;
+  });
+  const [mood, setMood] = useState(moods[0]);
+  const [customMood, setCustomMood] = useState('');
+  const [showCustomInput, setShowCustomInput] = useState(false);
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [loading, setLoading] = useState(false);
   const [isSpinning, setIsSpinning] = useState(true);
@@ -95,6 +101,10 @@ export default function App() {
     localStorage.setItem('disco_liked_songs', JSON.stringify(likedSongs));
   }, [likedSongs]);
 
+  useEffect(() => {
+    localStorage.setItem('disco_moods', JSON.stringify(moods));
+  }, [moods]);
+
   const randomizePalette = useCallback(() => {
     const newPalette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
     setPalette(newPalette);
@@ -109,6 +119,26 @@ export default function App() {
       console.error(error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const addCustomMood = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = customMood.trim();
+    if (!trimmed) return;
+    if (!moods.includes(trimmed)) {
+      setMoods(prev => [...prev, trimmed]);
+    }
+    setMood(trimmed);
+    setCustomMood('');
+    setShowCustomInput(false);
+  };
+
+  const removeMood = (m: string) => {
+    const newMoods = moods.filter(item => item !== m);
+    setMoods(newMoods);
+    if (mood === m) {
+      setMood(newMoods[0] || '');
     }
   };
 
@@ -244,21 +274,66 @@ export default function App() {
                     Select Your Vibe
                   </label>
                   <div className="flex flex-wrap gap-3">
-                    {MOODS.map((m) => (
-                      <button
-                        key={m}
-                        onClick={() => setMood(m)}
-                        className={cn(
-                          "px-6 py-3 rounded-full font-tech text-sm transition-all duration-300 border",
-                          mood === m 
-                            ? "bg-white text-black border-white scale-105 shadow-[0_0_20px_rgba(255,255,255,0.4)]" 
-                            : "bg-transparent text-white border-white/20 hover:border-white/50"
-                        )}
-                      >
-                        {m}
-                      </button>
+                    {moods.map((m) => (
+                      <div key={m} className="relative group">
+                        <button
+                          onClick={() => setMood(m)}
+                          className={cn(
+                            "px-6 py-3 rounded-full font-tech text-sm transition-all duration-300 border pr-10",
+                            mood === m 
+                              ? "bg-white text-black border-white scale-105 shadow-[0_0_20px_rgba(255,255,255,0.4)]" 
+                              : "bg-transparent text-white border-white/20 hover:border-white/50"
+                          )}
+                        >
+                          {m}
+                        </button>
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); removeMood(m); }}
+                          className={cn(
+                            "absolute right-3 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:text-red-500",
+                            mood === m ? "text-black/50" : "text-white/50"
+                          )}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
                     ))}
+                    <button
+                      onClick={() => setShowCustomInput(!showCustomInput)}
+                      className={cn(
+                        "px-6 py-3 rounded-full font-tech text-sm transition-all duration-300 border border-dashed",
+                        showCustomInput 
+                          ? "bg-white/10 border-white text-white" 
+                          : "bg-transparent text-white/50 border-white/20 hover:border-white/50"
+                      )}
+                    >
+                      <Plus size={16} className="inline mr-2" />
+                      Custom Vibe
+                    </button>
                   </div>
+                  {showCustomInput && (
+                    <motion.div 
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="mt-4"
+                    >
+                      <form onSubmit={addCustomMood} className="flex gap-2">
+                        <input
+                          type="text"
+                          value={customMood}
+                          onChange={(e) => setCustomMood(e.target.value)}
+                          placeholder="Describe your unique vibe (e.g., 'Japanese City Pop')..."
+                          className="flex-1 bg-white/5 border border-white/10 rounded-2xl px-6 py-4 font-tech text-sm focus:outline-none focus:border-white/40 transition-colors"
+                        />
+                        <button 
+                          type="submit"
+                          className="px-6 py-4 rounded-2xl bg-white text-black font-tech text-sm hover:bg-white/90 transition-colors"
+                        >
+                          Add Vibe
+                        </button>
+                      </form>
+                    </motion.div>
+                  )}
                 </div>
 
                 <div className="flex flex-col md:flex-row items-center justify-between gap-8 pt-4 border-t border-white/5">
